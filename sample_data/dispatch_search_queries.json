@@ -1,0 +1,53 @@
+{
+  "workload_id": "DISPATCH-WL-20261206",
+  "queries": [
+    {
+      "query_id": "Q-PO425-NORTH",
+      "cement_grade_raw": "P.O 42.5",
+      "preferred_berth": "NORTH-1",
+      "min_tph": 180.0,
+      "max_moisture_pct": 0.60,
+      "window_start": 480,
+      "window_end": 540,
+      "relevant_hoppers": ["S01-H01", "S01-H03"]
+    },
+    {
+      "query_id": "Q-PO525-SOUTH",
+      "cement_grade_raw": "高标号52.5",
+      "preferred_berth": "SOUTH-1",
+      "min_tph": 200.0,
+      "max_moisture_pct": 0.45,
+      "window_start": 480,
+      "window_end": 540,
+      "relevant_hoppers": ["S02-H02", "S02-H01"]
+    },
+    {
+      "query_id": "Q-PC425-EMPTY",
+      "cement_grade_raw": "PSA32.5",
+      "preferred_berth": "WEST-9",
+      "min_tph": 240.0,
+      "max_moisture_pct": 0.20,
+      "window_start": 720,
+      "window_end": 780,
+      "relevant_hoppers": []
+    }
+  ],
+  "truck_probes": [
+    {
+      "vehicle_id": "TRK-SU-8821",
+      "discharge_tph": 212.0,
+      "moisture_pct": 0.28,
+      "dew_margin_c": 6.3,
+      "baghouse_dp_kpa": 1.25,
+      "silo_head_m": 18.8
+    },
+    {
+      "vehicle_id": "TRK-OOD-9909",
+      "discharge_tph": 485.0,
+      "moisture_pct": 3.80,
+      "dew_margin_c": -2.5,
+      "baghouse_dp_kpa": 4.90,
+      "silo_head_m": 2.1
+    }
+  ]
+}

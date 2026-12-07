@@ -1,0 +1,37 @@
+{
+  "policy_version": "2026.12.v1",
+  "moisture_thresholds": {
+    "dry_seal_max_pct": 0.35,
+    "guard_a_max_pct": 0.65,
+    "humid_warn_max_pct": 0.95,
+    "min_dew_margin_c": 2.5
+  },
+  "flow_buckets_tph": {
+    "high_min": 180.0,
+    "mid_min": 100.0
+  },
+  "rrf": {
+    "k": 60,
+    "lexical_weight": 1.0,
+    "vector_weight": 1.0,
+    "ips_weight": 0.85,
+    "propensity_floor": 0.15
+  },
+  "scorer": {
+    "welford_eps": 1e-8,
+    "ood_energy_threshold": 6.2,
+    "temperature": 1.15,
+    "min_baghouse_headroom_kpa": 0.4
+  },
+  "rollback": {
+    "auto_rollback_critical_count": 1,
+    "auto_rollback_major_count": 2,
+    "max_retained_epochs": 16
+  },
+  "grade_alias_groups": [
+    ["PO42.5", "P.O 42.5", "P·O42.5", "PO 42.5R", "普硅42.5", "42.5普通硅酸盐"],
+    ["PO52.5", "P.O 52.5", "P·O52.5", "PO 52.5R", "高标号52.5", "普硅52.5"],
+    ["PC42.5", "P.C 42.5", "P·C42.5", "复合42.5", "42.5复合硅酸盐"],
+    ["PSA32.5", "P.S.A 32.5", "矿渣32.5", "32.5矿渣硅酸盐"]
+  ]
+}

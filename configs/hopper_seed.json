@@ -1,0 +1,76 @@
+{
+  "port_terminal": "Nantong Bulk Cement Berth-B",
+  "initial_epoch": 1,
+  "baseline_telemetry_samples": [
+    {"discharge_tph": 210.0, "moisture_pct": 0.28, "dew_margin_c": 6.4, "baghouse_dp_kpa": 1.25, "silo_head_m": 18.5},
+    {"discharge_tph": 195.0, "moisture_pct": 0.31, "dew_margin_c": 5.8, "baghouse_dp_kpa": 1.32, "silo_head_m": 17.2},
+    {"discharge_tph": 225.0, "moisture_pct": 0.24, "dew_margin_c": 7.1, "baghouse_dp_kpa": 1.18, "silo_head_m": 20.1},
+    {"discharge_tph": 180.0, "moisture_pct": 0.36, "dew_margin_c": 4.9, "baghouse_dp_kpa": 1.44, "silo_head_m": 15.8},
+    {"discharge_tph": 205.0, "moisture_pct": 0.29, "dew_margin_c": 6.0, "baghouse_dp_kpa": 1.28, "silo_head_m": 19.0},
+    {"discharge_tph": 172.0, "moisture_pct": 0.42, "dew_margin_c": 4.4, "baghouse_dp_kpa": 1.51, "silo_head_m": 14.3},
+    {"discharge_tph": 215.0, "moisture_pct": 0.26, "dew_margin_c": 6.7, "baghouse_dp_kpa": 1.22, "silo_head_m": 21.0},
+    {"discharge_tph": 188.0, "moisture_pct": 0.33, "dew_margin_c": 5.3, "baghouse_dp_kpa": 1.38, "silo_head_m": 16.5}
+  ],
+  "hoppers": [
+    {
+      "hopper_id": "S01-H01",
+      "silo_id": "SILO-01",
+      "spout_code": "SP-N1",
+      "berth_lane": "NORTH-1",
+      "cement_grade": "PO42.5",
+      "moisture_pct": 0.27,
+      "dew_margin_c": 6.5,
+      "discharge_tph": 215.0,
+      "baghouse_dp_kpa": 1.24,
+      "silo_head_m": 19.4,
+      "booked_windows": [[480, 540]],
+      "historical_rank": 1,
+      "historical_completion": 0.96
+    },
+    {
+      "hopper_id": "S01-H02",
+      "silo_id": "SILO-01",
+      "spout_code": "SP-N2",
+      "berth_lane": "NORTH-2",
+      "cement_grade": "PO42.5",
+      "moisture_pct": 0.38,
+      "dew_margin_c": 5.1,
+      "discharge_tph": 186.0,
+      "baghouse_dp_kpa": 1.41,
+      "silo_head_m": 16.2,
+      "booked_windows": [[540, 600]],
+      "historical_rank": 4,
+      "historical_completion": 0.91
+    },
+    {
+      "hopper_id": "S02-H01",
+      "silo_id": "SILO-02",
+      "spout_code": "SP-S1",
+      "berth_lane": "SOUTH-1",
+      "cement_grade": "PO52.5",
+      "moisture_pct": 0.22,
+      "dew_margin_c": 7.4,
+      "discharge_tph": 228.0,
+      "baghouse_dp_kpa": 1.15,
+      "silo_head_m": 21.8,
+      "booked_windows": [[360, 420]],
+      "historical_rank": 2,
+      "historical_completion": 0.97
+    },
+    {
+      "hopper_id": "S03-H01",
+      "silo_id": "SILO-03",
+      "spout_code": "SP-S2",
+      "berth_lane": "SOUTH-2",
+      "cement_grade": "PC42.5",
+      "moisture_pct": 0.48,
+      "dew_margin_c": 4.1,
+      "discharge_tph": 162.0,
+      "baghouse_dp_kpa": 1.56,
+      "silo_head_m": 13.7,
+      "booked_windows": [[600, 660]],
+      "historical_rank": 7,
+      "historical_completion": 0.89
+    }
+  ]
+}

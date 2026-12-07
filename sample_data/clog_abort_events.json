@@ -1,0 +1,23 @@
+{
+  "incident_batch_id": "ABORT-20261206-01",
+  "abort_events": [
+    {
+      "tombstone_id": "TB-CLOG-01",
+      "hopper_id": "S01-H02",
+      "reason_code": "CLOG_ARCH",
+      "severity": "MAJOR",
+      "window_start": 600,
+      "window_end": 660,
+      "note": "Lower cone arch bridging detected on discharge pressure sensor"
+    },
+    {
+      "tombstone_id": "TB-BAG-02",
+      "hopper_id": "S02-H01",
+      "reason_code": "BAGHOUSE_FAULT",
+      "severity": "CRITICAL",
+      "window_start": 480,
+      "window_end": 600,
+      "note": "Pulse-jet dust collector differential pressure tripped above 2.6 kPa"
+    }
+  ]
+}
