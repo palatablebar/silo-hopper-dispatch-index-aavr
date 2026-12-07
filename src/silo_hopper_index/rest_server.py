@@ -8,20 +8,43 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
+from .dispatch_receipt.contracts import (
+    DispatchReceiptError,
+    ReceiptNotFoundError,
+    TrialEpochRolledBackError,
+    TrialNotFoundError,
+)
 from .hopper_epoch_vault.contracts import StaleEpochConflictError
 from .pipeline import SiloDispatchPipeline
+
+
+def _first_query(params: Dict[str, list[str]], key: str) -> Optional[str]:
+    values = params.get(key)
+    if not values:
+        return None
+    value = values[0]
+    return value if value != "" else None
 
 ROUTE_MANIFEST: Tuple[Dict[str, str], ...] = (
     {"method": "GET", "path": "/healthz", "summary": "Liveness and SQLite WAL status"},
     {"method": "GET", "path": "/routes", "summary": "List registered JSON API routes"},
     {"method": "GET", "path": "/api/epochs", "summary": "Inspect active epoch pointer and history"},
+    {"method": "GET", "path": "/api/trials", "summary": "List 试排 trial schedules and lifecycle state"},
+    {"method": "GET", "path": "/api/receipts", "summary": "List search receipts (filter stage/trial/query)"},
     {"method": "POST", "path": "/api/intake", "summary": "Ingest hopper schedule deltas and stage/commit"},
     {"method": "POST", "path": "/api/clogs", "summary": "Register clog/baghouse abort tombstones"},
     {"method": "POST", "path": "/api/epochs/commit", "summary": "Commit staged epoch with optimistic lock"},
     {"method": "POST", "path": "/api/epochs/rollback", "summary": "Roll back active epoch to healthy prior"},
-    {"method": "POST", "path": "/api/search", "summary": "Multi-path RRF retrieval and load scoring"},
+    {"method": "POST", "path": "/api/search", "summary": "Multi-path RRF retrieval and load scoring (PUBLISHED receipt)"},
+    {"method": "POST", "path": "/api/trials", "summary": "Create a 试排 trial and its generation-labeled receipt"},
+    {"method": "POST", "path": "/api/trials/review", "summary": "Mark a trial result checked before shift handover"},
+    {"method": "POST", "path": "/api/trials/void", "summary": "Void a checked trial result and queue reschedule"},
+    {"method": "POST", "path": "/api/trials/reschedule", "summary": "Recompute one or all due trials under current rules"},
+    {"method": "POST", "path": "/api/shift/handover", "summary": "Shift handover sweep over checked/voided trials"},
+    {"method": "POST", "path": "/api/policy/update", "summary": "Apply moisture-rule update and system trial impact analysis"},
+    {"method": "POST", "path": "/api/recover", "summary": "Recover published recall lists/order after outage"},
     {"method": "POST", "path": "/api/eval", "summary": "Run Recall@K, MRR, NDCG@K evaluation probe"},
     {"method": "POST", "path": "/api/ledger/export", "summary": "Atomically export ledger vouchers to JSON"},
 )
@@ -59,7 +82,9 @@ class SiloHttpHandler(BaseHTTPRequestHandler):
         return parsed
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query_params = parse_qs(parsed.query)
         if path == "/healthz":
             ptr = self.pipeline.active_pointer()
             self._send_json(
@@ -82,6 +107,31 @@ class SiloHttpHandler(BaseHTTPRequestHandler):
             epochs = [ep.to_dict() for ep in self.pipeline.vault.list_epochs()]
             self._send_json(HTTPStatus.OK, {"pointer": ptr.to_dict(), "epochs": epochs})
             return
+        if path == "/api/trials":
+            status = _first_query(query_params, "status")
+            self._send_json(
+                HTTPStatus.OK,
+                {"trials": self.pipeline.list_trials(status=status), "count": len(self.pipeline.list_trials(status=status))},
+            )
+            return
+        if path == "/api/receipts":
+            receipts = self.pipeline.list_receipts(
+                stage=_first_query(query_params, "stage"),
+                trial_id=_first_query(query_params, "trial_id"),
+                query_id=_first_query(query_params, "query_id"),
+                status=_first_query(query_params, "status"),
+            )
+            receipt_id = _first_query(query_params, "receipt_id")
+            if receipt_id:
+                try:
+                    receipt = self.pipeline.receipts.get_receipt(receipt_id).to_dict()
+                except ReceiptNotFoundError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "detail": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, {"receipt": receipt})
+                return
+            self._send_json(HTTPStatus.OK, {"receipts": receipts, "count": len(receipts)})
+            return
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "route_not_found", "path": path})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -92,6 +142,13 @@ class SiloHttpHandler(BaseHTTPRequestHandler):
             "/api/epochs/commit": self._handle_commit,
             "/api/epochs/rollback": self._handle_rollback,
             "/api/search": self._handle_search,
+            "/api/trials": self._handle_create_trial,
+            "/api/trials/review": self._handle_review_trial,
+            "/api/trials/void": self._handle_void_trial,
+            "/api/trials/reschedule": self._handle_reschedule_trials,
+            "/api/shift/handover": self._handle_handover,
+            "/api/policy/update": self._handle_policy_update,
+            "/api/recover": self._handle_recover,
             "/api/eval": self._handle_eval,
             "/api/ledger/export": self._handle_export,
         }
@@ -113,6 +170,15 @@ class SiloHttpHandler(BaseHTTPRequestHandler):
                     "detail": str(exc),
                 },
             )
+        except TrialEpochRolledBackError as exc:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error": "epoch_rolled_back", "trial_id": exc.trial_id, "epoch_id": exc.epoch_id, "detail": str(exc)},
+            )
+        except (TrialNotFoundError, ReceiptNotFoundError) as exc:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "detail": str(exc)})
+        except DispatchReceiptError as exc:
+            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "receipt_governance_error", "detail": str(exc)})
         except (ValueError, KeyError, json.JSONDecodeError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_request", "detail": str(exc)})
         except Exception as exc:
@@ -154,6 +220,53 @@ class SiloHttpHandler(BaseHTTPRequestHandler):
         query_dict = body.get("query", body)
         truck_probe = body.get("truck_probe")
         return HTTPStatus.OK, self.pipeline.search_and_score(query_dict, truck_probe=truck_probe)
+
+    def _handle_create_trial(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        query_dict = body.get("query", body)
+        if not isinstance(query_dict, dict):
+            raise ValueError("query must be an object")
+        return HTTPStatus.OK, self.pipeline.create_trial_schedule(
+            query_dict,
+            trial_id=body.get("trial_id"),
+            epoch_id=body.get("epoch_id"),
+            name=body.get("name"),
+        )
+
+    def _handle_review_trial(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        trial_id = str(body["trial_id"])
+        return HTTPStatus.OK, self.pipeline.review_trial_schedule(
+            trial_id,
+            reviewer=str(body.get("reviewer", "shift-dispatcher")),
+            decision=str(body.get("decision", "checked")),
+        )
+
+    def _handle_void_trial(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        trial_id = str(body["trial_id"])
+        return HTTPStatus.OK, self.pipeline.void_trial_schedule(
+            trial_id, reason=str(body.get("reason", "checked_result_voided_before_handover"))
+        )
+
+    def _handle_reschedule_trials(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        trial_id = body.get("trial_id")
+        return HTTPStatus.OK, self.pipeline.reschedule_trials(trial_id=str(trial_id) if trial_id else None)
+
+    def _handle_handover(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        return HTTPStatus.OK, self.pipeline.handover_shift(
+            reviewer=str(body.get("reviewer", "shift-dispatcher")),
+            auto_reschedule=bool(body.get("auto_reschedule", True)),
+        )
+
+    def _handle_policy_update(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        if "policy" in body and isinstance(body["policy"], dict):
+            patch: Dict[str, Any] = {"policy": body["policy"]}
+        else:
+            patch = body
+        return HTTPStatus.OK, self.pipeline.update_policy_from_patch(patch)
+
+    def _handle_recover(self, body: Dict[str, Any]) -> Tuple[int, Any]:
+        return HTTPStatus.OK, self.pipeline.recover_after_outage(
+            verify_ranking=bool(body.get("verify_ranking", True))
+        )
 
     def _handle_eval(self, body: Dict[str, Any]) -> Tuple[int, Any]:
         queries = body.get("queries", [])

@@ -116,6 +116,34 @@ class ClogAbortRevokerService:
                 cleared_count += 1
         return cleared_count
 
+    def restore_tombstone(self, entry: TombstoneEntry) -> None:
+        """Restore a persisted tombstone (including its cleared flag) during recovery replay."""
+        self._tombstones_by_id[entry.tombstone_id] = entry
+        hopper_list = self._by_hopper.setdefault(entry.hopper_id.upper(), [])
+        if entry.tombstone_id not in hopper_list:
+            hopper_list.append(entry.tombstone_id)
+
+    def restore_tombstone_journal(self, rows: Sequence[Mapping[str, object]]) -> int:
+        """Replay serialized tombstone journal rows after a service outage."""
+        restored = 0
+        for row in rows:
+            slot = validate_half_open_slot(
+                int(row["window_start"]), int(row["window_end"]), label=str(row["tombstone_id"])
+            )
+            entry = TombstoneEntry(
+                tombstone_id=str(row["tombstone_id"]).strip().upper(),
+                hopper_id=str(row["hopper_id"]).strip().upper(),
+                reason_code=str(row["reason_code"]),  # type: ignore[arg-type]
+                severity=str(row["severity"]),  # type: ignore[arg-type]
+                revoked_epoch=int(row["revoked_epoch"]),
+                window=slot,
+                note=str(row.get("note", "")),
+                cleared=bool(row.get("cleared", False)),
+            )
+            self.restore_tombstone(entry)
+            restored += 1
+        return restored
+
     def register_abort_events(
         self,
         events: Iterable[Mapping[str, object] | ClogAbortEvent],

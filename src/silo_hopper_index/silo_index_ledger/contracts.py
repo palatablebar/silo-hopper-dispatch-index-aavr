@@ -10,6 +10,13 @@ VoucherType = Literal[
     "CLOG_ABORT_REVOKE",
     "EPOCH_ROLLBACK",
     "CONFIG_INVALIDATION",
+    "TRIAL_RECEIPT",
+    "TRIAL_REVIEW",
+    "TRIAL_VOID",
+    "TRIAL_RESCHEDULE",
+    "SHIFT_HANDOVER",
+    "POLICY_TRIAL_IMPACT",
+    "RECOVERY_RESTORE",
 ]
 VoucherStatus = Literal["ACTIVE", "SUPERSEDED"]
 

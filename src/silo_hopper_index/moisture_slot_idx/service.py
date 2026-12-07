@@ -193,33 +193,81 @@ class MoistureSlotIndexService:
         self._rebuild_count += 1
         rebuilt_docs: List[HopperIndexDoc] = []
         for doc in self._latest_records.values():
-            tier = classify_moisture_tier(doc.moisture_pct, doc.dew_margin_c, self._policy)
-            bucket = classify_flow_bucket(doc.discharge_tph, self._policy)
-            updated = HopperIndexDoc(
-                hopper_id=doc.hopper_id,
-                silo_id=doc.silo_id,
-                spout_code=doc.spout_code,
-                berth_lane=doc.berth_lane,
-                canonical_grade=doc.canonical_grade,
-                moisture_pct=doc.moisture_pct,
-                dew_margin_c=doc.dew_margin_c,
-                moisture_tier=tier,
-                flow_bucket=bucket,
-                discharge_tph=doc.discharge_tph,
-                baghouse_dp_kpa=doc.baghouse_dp_kpa,
-                silo_head_m=doc.silo_head_m,
-                booked_windows=doc.booked_windows,
-                efficiency_vector=doc.efficiency_vector,
-                historical_rank=doc.historical_rank,
-                historical_completion=doc.historical_completion,
-                epoch_id=epoch_id,
-                config_hash=self._policy.config_hash,
-            )
+            updated = self._retier_doc(doc, epoch_id)
             rebuilt_docs.append(updated)
             self._latest_records[updated.hopper_id] = updated
         return self._commit_segment(epoch_id, f"seg-e{epoch_id}-rebuild-{self._rebuild_count}", rebuilt_docs)
 
-    def _commit_segment(self, epoch_id: int, segment_id: str, docs: Iterable[HopperIndexDoc]) -> InvertedSegment:
+    def epoch_snapshot_docs(self, epoch_id: int) -> Dict[str, HopperIndexDoc]:
+        """Return the full document snapshot of the newest segment of one epoch.
+
+        Segments retain their docs even after config-hash invalidation, so impact
+        analysis and epoch-isolated rebuilds can inspect the exact generation the
+        epoch was staged/published with.
+        """
+        segments = self._segments_by_epoch.get(epoch_id, [])
+        if not segments:
+            return {}
+        return dict(segments[-1].docs)
+
+    def rebuild_epoch_from_snapshot(
+        self,
+        epoch_id: int,
+        docs: Optional[Mapping[str, HopperIndexDoc]] = None,
+    ) -> InvertedSegment:
+        """Rebuild ONE epoch from its OWN snapshot under the current moisture policy.
+
+        This is the rule-update path used by the receipt/trial governance flow. It
+        deliberately never reads the process-global ``_latest_records`` carry-forward
+        map: otherwise deltas belonging to a rolled-back (or a different staged) epoch
+        could leak into the rebuilt active epoch and re-enter online ranking after a
+        moisture-rule update.
+        """
+        source: Mapping[str, HopperIndexDoc] = (
+            docs if docs is not None else self.epoch_snapshot_docs(epoch_id)
+        )
+        self._rebuild_count += 1
+        rebuilt_docs: List[HopperIndexDoc] = [self._retier_doc(doc, epoch_id) for doc in source.values()]
+        # Epoch-isolated rebuilds must not mutate the global carry-forward snapshot.
+        return self._commit_segment(
+            epoch_id,
+            f"seg-e{epoch_id}-snapshot-rebuild-{self._rebuild_count}",
+            rebuilt_docs,
+            update_latest=False,
+        )
+
+    def _retier_doc(self, doc: HopperIndexDoc, epoch_id: int) -> HopperIndexDoc:
+        """Re-classify one document's moisture tier/flow bucket under current policy."""
+        tier = classify_moisture_tier(doc.moisture_pct, doc.dew_margin_c, self._policy)
+        bucket = classify_flow_bucket(doc.discharge_tph, self._policy)
+        return HopperIndexDoc(
+            hopper_id=doc.hopper_id,
+            silo_id=doc.silo_id,
+            spout_code=doc.spout_code,
+            berth_lane=doc.berth_lane,
+            canonical_grade=doc.canonical_grade,
+            moisture_pct=doc.moisture_pct,
+            dew_margin_c=doc.dew_margin_c,
+            moisture_tier=tier,
+            flow_bucket=bucket,
+            discharge_tph=doc.discharge_tph,
+            baghouse_dp_kpa=doc.baghouse_dp_kpa,
+            silo_head_m=doc.silo_head_m,
+            booked_windows=doc.booked_windows,
+            efficiency_vector=doc.efficiency_vector,
+            historical_rank=doc.historical_rank,
+            historical_completion=doc.historical_completion,
+            epoch_id=epoch_id,
+            config_hash=self._policy.config_hash,
+        )
+
+    def _commit_segment(
+        self,
+        epoch_id: int,
+        segment_id: str,
+        docs: Iterable[HopperIndexDoc],
+        update_latest: bool = True,
+    ) -> InvertedSegment:
         seg = InvertedSegment(
             segment_id=segment_id,
             epoch_id=epoch_id,
@@ -227,7 +275,8 @@ class MoistureSlotIndexService:
         )
         for doc in docs:
             seg.docs[doc.hopper_id] = doc
-            self._latest_records[doc.hopper_id] = doc
+            if update_latest:
+                self._latest_records[doc.hopper_id] = doc
             for term in doc.terms():
                 weight = self._term_weight(term, doc)
                 seg.postings.setdefault(term, {})[doc.hopper_id] = PostingEntry(

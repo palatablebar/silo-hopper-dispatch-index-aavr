@@ -32,6 +32,10 @@ class SiloIndexLedgerService:
         """Return currently active ledger config_hash."""
         return self._active_config_hash
 
+    def bind_active_config_hash(self, config_hash: str) -> None:
+        """Rebind the in-memory active hash after restart from persisted policy state."""
+        self._active_config_hash = str(config_hash)
+
     @property
     def superseded_hashes(self) -> Tuple[str, ...]:
         """Return historical config_hashes invalidated by upstream policy/epoch changes."""

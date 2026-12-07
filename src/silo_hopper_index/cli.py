@@ -29,6 +29,42 @@ def _build_parser() -> argparse.ArgumentParser:
     p_deg = sub.add_parser("degraded", help="Run dirty-data, clog-abort rollback, OOD, and config propagation demo")
     p_deg.add_argument("--export-dir", default="/tmp/silo_degraded", help="Output directory for ledger export")
 
+    p_tdemo = sub.add_parser(
+        "trial-demo",
+        help="Run 试排/已发布回执、规则更新判定、作废重排与中断恢复治理演示",
+    )
+    p_tdemo.add_argument("--export-dir", default="/tmp/silo_trial_demo", help="Output directory for receipts JSON")
+
+    p_trial = sub.add_parser("trial", help="Create a 试排 trial receipt from a query JSON file")
+    p_trial.add_argument("--file", required=True, help="Path to JSON with query fields (or {'query': {...}})")
+    p_trial.add_argument("--trial-id", default=None, help="Stable trial id (generated when omitted)")
+    p_trial.add_argument("--epoch-id", type=int, default=None, help="Bound epoch generation (default: active published)")
+    p_trial.add_argument("--name", default=None, help="Trial display name")
+
+    p_trials = sub.add_parser("trials", help="List registered 试排 trial schedules")
+    p_trials.add_argument("--status", default=None, help="Optional lifecycle status filter")
+
+    p_trev = sub.add_parser("trial-review", help="Mark a trial result checked (核过) before shift handover")
+    p_trev.add_argument("--trial-id", required=True)
+    p_trev.add_argument("--reviewer", default="shift-dispatcher")
+
+    p_tvoid = sub.add_parser("trial-void", help="Void a checked trial result (作废) and queue reschedule")
+    p_tvoid.add_argument("--trial-id", required=True)
+    p_tvoid.add_argument("--reason", default="checked_result_voided_before_handover")
+
+    p_tres = sub.add_parser("trial-reschedule", help="Reschedule one trial or all due trials")
+    p_tres.add_argument("--trial-id", default=None, help="Omit to recompute all NEEDS/VOID-PENDING trials")
+
+    p_hand = sub.add_parser("handover", help="Run shift-handover sweep and reschedule due trials")
+    p_hand.add_argument("--reviewer", default="shift-dispatcher")
+    p_hand.add_argument("--no-reschedule", action="store_true", help="Only report due trials")
+
+    p_pol = sub.add_parser("policy-update", help="Apply moisture-rule policy patch from JSON and run trial impact")
+    p_pol.add_argument("--file", required=True, help="Path to policy JSON (full policy or threshold patch)")
+    p_pol.add_argument("--no-recompute-trials", action="store_true", help="Only flag trials, do not recompute")
+
+    p_rec = sub.add_parser("recover", help="Replay journals and verify published recall after outage")
+
     p_srv = sub.add_parser("serve", help="Start standard-library ThreadingHTTPServer JSON API")
     p_srv.add_argument("--host", default="0.0.0.0", help="Bind host")
     p_srv.add_argument("--port", type=int, default=8000, help="Bind port")
@@ -70,6 +106,82 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.command == "degraded":
         print(json.dumps(pipeline.run_degraded(export_dir=args.export_dir), ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "trial-demo":
+        print(
+            json.dumps(
+                pipeline.run_trial_governance_demo(export_dir=args.export_dir),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "trial":
+        data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        query = data.get("query", data) if isinstance(data, dict) else {}
+        res = pipeline.create_trial_schedule(
+            query,
+            trial_id=args.trial_id,
+            epoch_id=args.epoch_id,
+            name=args.name,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "trials":
+        print(json.dumps({"trials": pipeline.list_trials(status=args.status)}, ensure_ascii=False, indent=2))
+        return 0
+    if args.command == "trial-review":
+        print(
+            json.dumps(
+                pipeline.review_trial_schedule(args.trial_id, reviewer=args.reviewer),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "trial-void":
+        print(
+            json.dumps(
+                pipeline.void_trial_schedule(args.trial_id, reason=args.reason),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "trial-reschedule":
+        print(
+            json.dumps(
+                pipeline.reschedule_trials(args.trial_id),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "handover":
+        print(
+            json.dumps(
+                pipeline.handover_shift(
+                    reviewer=args.reviewer, auto_reschedule=not args.no_reschedule
+                ),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "policy-update":
+        patch = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        print(
+            json.dumps(
+                pipeline.update_policy_from_patch(
+                    patch, recompute_trials=not args.no_recompute_trials
+                ),
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    if args.command == "recover":
+        print(json.dumps(pipeline.recover_after_outage(), ensure_ascii=False, indent=2))
         return 0
     if args.command == "serve":
         server = build_http_server(

@@ -1,0 +1,75 @@
+"""Loading-search receipts and trial-schedule governance subsystem.
+
+Distinguishes 试排 (TRIAL) from 已发布档期 (PUBLISHED) receipts, records the exact
+epoch generation and moisture-rule generation used, drives checked-result void and
+reschedule workflows, makes system-side rule-update recompute decisions, and supports
+deterministic post-outage recovery verification.
+"""
+
+from .contracts import (
+    DECISION_BLOCKED_ROLLED_BACK,
+    DECISION_NO_IMPACT,
+    DECISION_RECOMPUTE_RANKING_CONFIG,
+    DECISION_RECOMPUTE_TIER_CHANGE,
+    RECEIPT_ACTIVE,
+    RECEIPT_SUPERSEDED,
+    RECEIPT_VOIDED,
+    STAGE_PUBLISHED,
+    STAGE_TRIAL,
+    STAGE_LABELS,
+    TRIAL_BLOCKED_ROLLED_BACK,
+    TRIAL_DUE_STATUSES,
+    TRIAL_NEEDS_RECOMPUTE,
+    TRIAL_READY,
+    TRIAL_REVIEWED,
+    TRIAL_VOID_PENDING,
+    DispatchReceiptError,
+    PolicyTrialImpactReport,
+    RecoveryCheck,
+    RecoveryReport,
+    SearchReceipt,
+    ShiftHandoverReport,
+    TrialEpochRolledBackError,
+    TrialImpactDecision,
+    TrialNotFoundError,
+    TrialRecord,
+    ReceiptNotFoundError,
+    compute_rank_signature,
+    new_receipt_id,
+    new_trial_id,
+)
+from .service import DispatchReceiptService
+
+__all__ = [
+    "DispatchReceiptService",
+    "SearchReceipt",
+    "TrialRecord",
+    "TrialImpactDecision",
+    "PolicyTrialImpactReport",
+    "ShiftHandoverReport",
+    "RecoveryCheck",
+    "RecoveryReport",
+    "DispatchReceiptError",
+    "TrialNotFoundError",
+    "ReceiptNotFoundError",
+    "TrialEpochRolledBackError",
+    "compute_rank_signature",
+    "new_receipt_id",
+    "new_trial_id",
+    "STAGE_TRIAL",
+    "STAGE_PUBLISHED",
+    "STAGE_LABELS",
+    "TRIAL_READY",
+    "TRIAL_REVIEWED",
+    "TRIAL_NEEDS_RECOMPUTE",
+    "TRIAL_VOID_PENDING",
+    "TRIAL_BLOCKED_ROLLED_BACK",
+    "TRIAL_DUE_STATUSES",
+    "RECEIPT_ACTIVE",
+    "RECEIPT_SUPERSEDED",
+    "RECEIPT_VOIDED",
+    "DECISION_RECOMPUTE_TIER_CHANGE",
+    "DECISION_RECOMPUTE_RANKING_CONFIG",
+    "DECISION_NO_IMPACT",
+    "DECISION_BLOCKED_ROLLED_BACK",
+]

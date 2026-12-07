@@ -110,6 +110,31 @@ class HopperEpochVaultService:
         finally:
             conn.close()
 
+    def get_epoch(self, epoch_id: int) -> Optional[EpochRecord]:
+        """Fetch a single epoch record by id, or None when unknown."""
+        conn = self._wal.connect()
+        try:
+            r = conn.execute(
+                "SELECT epoch_id, parent_epoch_id, status, config_hash, policy_version, "
+                "upstream_digest, doc_count, note, created_at FROM epochs WHERE epoch_id = ?",
+                (int(epoch_id),),
+            ).fetchone()
+            if r is None:
+                return None
+            return EpochRecord(
+                epoch_id=int(r["epoch_id"]),
+                parent_epoch_id=int(r["parent_epoch_id"]),
+                status=r["status"],
+                config_hash=r["config_hash"],
+                policy_version=r["policy_version"],
+                upstream_digest=r["upstream_digest"],
+                doc_count=int(r["doc_count"]),
+                note=r["note"],
+                created_at=r["created_at"],
+            )
+        finally:
+            conn.close()
+
     def bootstrap_epoch_one(
         self,
         config_hash: str,
